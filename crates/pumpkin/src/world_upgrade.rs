@@ -17,7 +17,7 @@ use pumpkin_world::{
         format::legacy,
         io::converter::{self, UpgradeProgress},
     },
-    world_info::{WorldInfoError, WorldInfoReader, WorldInfoWriter, anvil::AnvilLevelInfo},
+    world_info::{WorldInfoError, WorldInfoReader, anvil::AnvilLevelInfo},
 };
 use tracing::{error, info, warn};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
@@ -117,7 +117,6 @@ pub fn check(world_dir: &Path) {
         .filter(|&(version, _)| version != WORLD_VERSION)
         .collect();
     if old.is_empty() {
-        mark_current(world_dir);
         return;
     }
 
@@ -132,10 +131,10 @@ pub fn check(world_dir: &Path) {
         Choice::Backup => make_backup(world_dir, &backup),
         Choice::NoBackup => {}
     }
-    convert(world_dir, &files, chunks, &backup);
+    convert(&files, chunks, &backup);
 }
 
-fn convert(world_dir: &Path, files: &[(PathBuf, Vector2<i32>)], chunks: usize, backup: &Path) {
+fn convert(files: &[(PathBuf, Vector2<i32>)], chunks: usize, backup: &Path) {
     let progress = UpgradeProgress::default();
     let started = Instant::now();
     let result = with_progress(
@@ -152,7 +151,6 @@ fn convert(world_dir: &Path, files: &[(PathBuf, Vector2<i32>)], chunks: usize, b
     );
     match result {
         Ok(stats) => {
-            mark_current(world_dir);
             info!(
                 "Converted {} chunks to {} in {:.1}s",
                 stats.chunks_converted,
@@ -210,7 +208,8 @@ fn ask(backup: &Path, chunks: usize, saved_by: i32) -> Choice {
         let mut line = String::new();
         if stdin.lock().read_line(&mut line).unwrap_or(0) == 0 {
             error!("No answer on the console, start the server where you can type to choose");
-            return Choice::Stop;
+            error!("The world was not changed");
+            exit(1);
         }
         match line.trim() {
             "1" => return Choice::Backup,
@@ -310,18 +309,6 @@ fn make_backup(world_dir: &Path, backup: &Path) {
         colored(backup.display().to_string(), NamedColor::Aqua),
         size as f64 / 1_000_000.0
     );
-}
-
-fn mark_current(world_dir: &Path) {
-    match AnvilLevelInfo.read_world_info(world_dir) {
-        Ok(mut level) => {
-            level.data_version = WORLD_VERSION;
-            if let Err(err) = AnvilLevelInfo.write_world_info(&level, world_dir) {
-                warn!("Failed to record the world version in level.dat: {err}");
-            }
-        }
-        Err(err) => warn!("Failed to record the world version in level.dat: {err}"),
-    }
 }
 
 fn with_progress<T>(
