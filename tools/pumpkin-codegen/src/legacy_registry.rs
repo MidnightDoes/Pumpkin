@@ -24,12 +24,11 @@ fn property_values(property: &Value) -> Vec<String> {
     }
 }
 
-/// Writes `assets/legacy/<world version>.json`, the id layout of this version's blocks,
-/// biomes and fluids, so a later version can remap `.pump` chunks saved by this one.
+/// Writes `assets/legacy/<world version>.json`, the name and id layout of this version's
+/// blocks, biomes and fluids, so a later version can remap `.pump` chunks saved by this one.
 pub fn write() {
-    let world_version = read_json("../../assets/game_version.json")["world_version"]
-        .as_i64()
-        .unwrap();
+    let game_version = read_json("../../assets/game_version.json");
+    let world_version = game_version["world_version"].as_i64().unwrap();
     let properties: HashMap<i64, Value> = read_json("../../assets/properties.json")
         .as_array()
         .unwrap()
@@ -85,6 +84,7 @@ pub fn write() {
     fluids.sort();
 
     let content = json!({
+        "name": game_version["name"],
         "blocks": blocks,
         "biomes": biomes,
         "fluids": fluids.into_iter().map(|(_, name)| name).collect::<Vec<_>>(),

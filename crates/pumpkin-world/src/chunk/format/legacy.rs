@@ -113,6 +113,36 @@ const LEGACY_FILES: &[(i32, &str)] = &[
 static REMAPS: [OnceLock<LegacyRemap>; LEGACY_FILES.len()] =
     [const { OnceLock::new() }; LEGACY_FILES.len()];
 
+#[derive(Deserialize)]
+struct LegacyName {
+    name: String,
+}
+
+#[must_use]
+pub fn is_supported(data_version: i32) -> bool {
+    LEGACY_FILES
+        .iter()
+        .any(|&(version, _)| version == data_version)
+}
+
+#[must_use]
+pub fn version_name(data_version: i32) -> Option<String> {
+    let &(_, json) = LEGACY_FILES
+        .iter()
+        .find(|&&(version, _)| version == data_version)?;
+    serde_json::from_str::<LegacyName>(json)
+        .ok()
+        .map(|legacy| legacy.name)
+}
+
+#[must_use]
+pub fn supported_versions() -> Vec<(i32, String)> {
+    LEGACY_FILES
+        .iter()
+        .filter_map(|&(version, _)| Some((version, version_name(version)?)))
+        .collect()
+}
+
 #[must_use]
 pub fn remap_for(data_version: i32) -> Option<&'static LegacyRemap> {
     if data_version == WORLD_VERSION {
@@ -164,6 +194,8 @@ mod tests {
                 )
             });
         assert!(remap_for(WORLD_VERSION).is_none());
+        assert!(version_name(WORLD_VERSION).is_some());
+        assert_eq!(version_name(5023).as_deref(), Some("26.3"));
 
         let remap = LegacyRemap::from_json(current.1);
         for id in 0..pumpkin_data::BlockId::COUNT {
